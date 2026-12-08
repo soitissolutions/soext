@@ -7,6 +7,7 @@ import {
   build,
   clean,
   createPopup,
+  devSafari,
   loadProject,
   mergeTranslations,
   prepare,
@@ -19,6 +20,7 @@ import {
 const help = `Usage:
   soext popup [--watch]
   soext preview options [--host 127.0.0.1] [--port 5011]
+  soext safari [macos|ios] [--device <name or UDID>]
   soext prepare --mv 2|3
   soext build [--mv 2|3] [--overwrite] [--dry-run]
   soext clean [--dry-run]
@@ -44,6 +46,7 @@ try {
       host: { type: 'string' },
       port: { type: 'string' },
       watch: { type: 'boolean' },
+      device: { type: 'string' },
       overwrite: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
       root: { type: 'string', default: process.cwd() },
@@ -60,6 +63,8 @@ try {
     const mv = values.mv == null ? undefined : Number(values.mv)
     if (values.watch && (command != 'popup' || options.dryRun))
       throw new Error('--watch requires popup without --dry-run')
+    if (values.device != null && command != 'safari')
+      throw new Error('--device requires safari ios')
     let files
     if (command == 'locales' && action == 'update' && args.length <= 1) {
       const file = path.resolve(options.root, args[0] ?? 'scripts/translations.json')
@@ -75,6 +80,9 @@ try {
         host: values.host,
         port: values.port == null ? undefined : Number(values.port),
       })
+    } else if (command == 'safari' && positionals.length <= 2) {
+      if (options.dryRun) throw new Error('--dry-run is not supported for safari')
+      devSafari(options, { platform: action, device: values.device })
     } else if (command == 'popup' && positionals.length == 1) {
       files = [createPopup(options)]
       if (values.watch) {

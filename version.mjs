@@ -4,6 +4,7 @@ import path from 'node:path'
 import semver from 'semver'
 
 import { readManifest, readTargetManifest } from './manifest.mjs'
+import { findSafariProject } from './safari.mjs'
 
 export function updateVersion({ root }, version, { dryRun = false } = {}) {
   const manifests = ['manifest.mv3.json']
@@ -12,14 +13,8 @@ export function updateVersion({ root }, version, { dryRun = false } = {}) {
   let safariProject
   const safariDirectory = path.join(root, 'safari')
   if (fs.existsSync(safariDirectory)) {
-    const projects = fs
-      .readdirSync(safariDirectory, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && entry.name.endsWith('.xcodeproj'))
-    if (projects.length != 1) {
-      throw new Error(`Expected exactly one .xcodeproj in safari/, found ${projects.length}`)
-    }
     manifests.push('safari/Shared (Extension)/Resources/manifest.json')
-    safariProject = path.join(safariDirectory, projects[0].name, 'project.pbxproj')
+    safariProject = path.join(findSafariProject(root), 'project.pbxproj')
   }
   const current = readManifest(root, manifests[0], 3).version
   const next = ['patch', 'minor', 'major'].includes(version)

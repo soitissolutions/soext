@@ -48,6 +48,11 @@ soext prepare --mv 3 --root ../my-extension
 soext preview options
 soext preview options --port 5012 --host 0.0.0.0
 
+# Builds and opens the Safari development app
+soext safari
+soext safari ios
+soext safari ios --device "iPhone 17 Pro" # Simulator name or UDID
+
 # Use addons-linter to validate extension ZIPs if needed
 npx addons-linter dist/my_extension-1.2.3.mv2.zip
 ```
@@ -64,6 +69,9 @@ options.html                                      # Shared options/popup HTML
 safari/<name>.xcodeproj/project.pbxproj           # Single Xcode project under safari/
 safari/Shared (Extension)/Resources/manifest.json # Required when safari/ exists
 ```
+
+`soext safari` expects `<name> (macOS)` / `<name> (iOS)` schemes and a
+`<name>.app` product matching the Xcode project name.
 
 ### Generated files
 
@@ -167,6 +175,13 @@ import { build, loadProject } from '@soitis/soext'
 
 let project = await loadProject('/path/to/extension')
 await build(project, { mv: 3 })
+```
+
+```js
+import { devSafari } from '@soitis/soext'
+
+// Run any extension-specific Safari preparation first
+devSafari({ root: '/path/to/extension' }, { platform: 'ios', device: 'iPhone 17 Pro' })
 ```
 
 ## Local development

@@ -10,6 +10,7 @@ soext popup --watch # Regenerate whenever options.html changes
 # Prepares this directory to load as an unpacked extension
 soext prepare --mv 2
 soext prepare --mv 3
+soext prepare --mv 3 --local # Add localhost access for Extensions Pro development
 
 # Packages MV2 and MV3 in dist/
 soext build

@@ -37,9 +37,25 @@ export function preparationFiles({ root }, mv) {
   return files
 }
 
-export function preparationContents(project, mv) {
+export function preparationContents(project, mv, { local = false } = {}) {
   const { root } = project
   const manifest = readTargetManifest(root, mv)
+  if (local) {
+    const matchGroups = [
+      manifest.permissions,
+      manifest.host_permissions,
+      ...(manifest.content_scripts || []).map((script) => script.matches),
+      ...(manifest.web_accessible_resources || []).map((resource) => resource.matches),
+    ]
+    for (const matches of matchGroups) {
+      if (
+        matches?.includes('https://pro.soitis.dev/*') &&
+        !matches.includes('http://localhost/*')
+      ) {
+        matches.push('http://localhost/*')
+      }
+    }
+  }
   const contents = new Map(
     [...preparationFiles(project, mv)].map(([destination, source]) => [
       destination,
@@ -51,8 +67,8 @@ export function preparationContents(project, mv) {
   return contents
 }
 
-export function prepare(project, mv, { dryRun = false } = {}) {
-  const contents = preparationContents(project, mv)
+export function prepare(project, mv, { dryRun = false, local = false } = {}) {
+  const contents = preparationContents(project, mv, { local })
   if (!dryRun) {
     for (const [destination, content] of contents)
       fs.writeFileSync(path.join(project.root, destination), content)

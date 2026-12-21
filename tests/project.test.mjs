@@ -300,3 +300,106 @@ test('popup watcher handles an editor replacing options.html', { timeout: 5000 }
     if (child.exitCode == null) await new Promise((resolve) => child.once('exit', resolve))
   }
 })
+
+function writeProManifest() {
+  const manifest = json('manifest.mv3.json')
+  Object.assign(manifest, {
+    description: 'https://pro.soitis.dev/*',
+    permissions: ['storage', 'alarms'],
+    host_permissions: ['https://pro.soitis.dev/*'],
+    content_scripts: [
+      { matches: ['https://example.com/*'], js: ['content.js'] },
+      { matches: ['https://pro.soitis.dev/*'], js: ['pro.js'] },
+    ],
+    web_accessible_resources: [
+      { matches: ['https://example.com/*'], resources: ['content.js'] },
+      { matches: ['https://pro.soitis.dev/*'], resources: ['pro.js'] },
+    ],
+  })
+  write('manifest.mv3.json', manifest)
+  return manifest
+}
+
+test('local preparation adds localhost to Pro permissions and matches for both manifest versions', () => {
+  writeProManifest()
+  const source = read('manifest.mv3.json')
+  const firefox = read('manifest.firefox.json')
+  for (const mv of [2, 3]) {
+    prepare(project, mv, { local: true })
+    const manifest = json('manifest.json')
+    const permissions = mv == 2 ? manifest.permissions : manifest.host_permissions
+    assert.ok(permissions.includes('https://pro.soitis.dev/*'))
+    assert.ok(permissions.includes('http://localhost/*'))
+    assert.deepEqual(manifest.content_scripts[0].matches, ['https://example.com/*'])
+    assert.deepEqual(manifest.content_scripts[1].matches, [
+      'https://pro.soitis.dev/*',
+      'http://localhost/*',
+    ])
+    assert.equal(manifest.description, 'https://pro.soitis.dev/*')
+    if (mv == 3) {
+      assert.deepEqual(manifest.web_accessible_resources[0].matches, ['https://example.com/*'])
+      assert.ok(manifest.web_accessible_resources[1].matches.includes('http://localhost/*'))
+    } else assert.deepEqual(manifest.web_accessible_resources, ['content.js', 'pro.js'])
+    assert.equal(read('manifest.mv3.json'), source)
+    assert.equal(read('manifest.firefox.json'), firefox)
+    prepare(project, mv)
+    assert.ok(!read('manifest.json').includes('http://localhost/*'))
+  }
+})
+
+test('local preparation preserves existing localhost matches and ordinary extensions', () => {
+  const manifest = writeProManifest()
+  manifest.host_permissions.push('http://localhost/*')
+  manifest.content_scripts[1].matches.push('http://localhost/*')
+  write('manifest.mv3.json', manifest)
+  prepare(project, 3, { local: true })
+  assert.deepEqual(json('manifest.json'), {
+    ...manifest,
+    web_accessible_resources: [
+      manifest.web_accessible_resources[0],
+      {
+        ...manifest.web_accessible_resources[1],
+        matches: ['https://pro.soitis.dev/*', 'http://localhost/*'],
+      },
+    ],
+  })
+  const ordinary = { manifest_version: 3, name: 'Example', version: '1.2.3' }
+  write('manifest.mv3.json', ordinary)
+  prepare(project, 3, { local: true })
+  assert.deepEqual(json('manifest.json'), ordinary)
+})
+
+test('local dry-runs preserve files and builds use production manifests after local preparation', async () => {
+  writeProManifest()
+  const before = snapshot()
+  prepare(project, 3, { local: true, dryRun: true })
+  assert.deepEqual(snapshot(), before)
+  prepare(project, 3, { local: true })
+  const local = snapshot()
+  for (const archive of await build(project)) {
+    const contents = await archiveFiles(archive)
+    const manifest = JSON.parse(contents.get('manifest.json'))
+    assert.ok(!JSON.stringify(manifest).includes('http://localhost/*'))
+  }
+  assert.deepEqual(snapshot(), local)
+})
+
+test('CLI accepts local preparation without configuration and rejects local on other commands', () => {
+  writeProManifest()
+  write('soext.config.mjs', `export default ${JSON.stringify(project.config)}`)
+  const cli = fileURLToPath(new URL('../bin/soext.mjs', import.meta.url))
+  const run = (...args) =>
+    execFileSync(process.execPath, [cli, ...args, '--root', root], {
+      encoding: 'utf8',
+      stdio: 'pipe',
+    })
+  for (const mv of [2, 3]) {
+    run('prepare', '--mv', String(mv), '--local')
+    assert.ok(read('manifest.json').includes('http://localhost/*'))
+  }
+  const before = snapshot()
+  run('prepare', '--mv', '3', '--local', '--dry-run')
+  assert.deepEqual(snapshot(), before)
+  assert.throws(() => run('build', '--local'), /--local requires prepare/)
+  assert.throws(() => run('version', 'patch', '--local'), /--local requires prepare/)
+})

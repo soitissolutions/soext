@@ -21,7 +21,7 @@ const help = `Usage:
   soext popup [--watch]
   soext preview options [--host 127.0.0.1] [--port 5011]
   soext safari [macos|ios] [--device <name or UDID>]
-  soext prepare --mv 2|3
+  soext prepare --mv 2|3 [--local]
   soext build [--mv 2|3] [--overwrite] [--dry-run]
   soext clean [--dry-run]
   soext version patch|minor|major|<version> [--dry-run]
@@ -48,6 +48,7 @@ try {
       watch: { type: 'boolean' },
       device: { type: 'string' },
       overwrite: { type: 'boolean' },
+      local: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
       root: { type: 'string', default: process.cwd() },
       'dry-run': { type: 'boolean', default: false },
@@ -65,6 +66,7 @@ try {
       throw new Error('--watch requires popup without --dry-run')
     if (values.device != null && command != 'safari')
       throw new Error('--device requires safari ios')
+    if (values.local && command != 'prepare') throw new Error('--local requires prepare')
     let files
     if (command == 'locales' && action == 'update' && args.length <= 1) {
       const file = path.resolve(options.root, args[0] ?? 'scripts/translations.json')
@@ -102,7 +104,7 @@ try {
       if (command == 'prepare' && mv == null)
         throw new Error(`${command} requires --mv 2 or --mv 3`)
       const project = await loadProject(options.root)
-      if (command == 'prepare') files = prepare(project, mv, options)
+      if (command == 'prepare') files = prepare(project, mv, { ...options, local: values.local })
       if (command == 'clean') files = clean(project, options)
       if (command == 'build') await build(project, { ...options, mv, overwrite: values.overwrite })
       if (command == 'version')

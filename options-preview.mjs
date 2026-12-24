@@ -26,7 +26,7 @@ function invalid(message) {
 }
 
 /**
- * Serve an extension's real options page with a browser API shim.
+ * Serves an extension's real options page with a browser API shim.
  * preview.configure runs on the server to supply project-specific state.
  * @param {{root?: string, config: any}} project
  */

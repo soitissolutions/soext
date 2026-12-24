@@ -24,8 +24,8 @@ function saveChanges(changes, dryRun) {
 }
 
 /**
- * Merge message-first translations into an extension's locale files.
- * Validate every update and read every affected file before writing any changes.
+ * Merges message-first translations into an extension's locale files.
+ * Validates every update and reads every affected file before writing any changes.
  * @param {Record<string, Record<string, unknown>>} translations
  * @param {{root?: string, dryRun?: boolean}} [options]
  * @returns {string[]} Changed file paths (also returned during a dry run).
@@ -68,7 +68,7 @@ export function updateLocaleMessages(translations, { root = process.cwd(), dryRu
       }
       const file = path.resolve(root, '_locales', locale, 'messages.json')
       const messages = changes.get(file) ?? readMessages(file)
-      // A computed property also safely handles keys such as __proto__.
+      // A computed property also safely handles keys such as __proto__
       changes.set(file, { ...messages, [key]: { ...messages[key], ...shared, ...update } })
     }
   }
@@ -80,7 +80,7 @@ export function updateLocaleMessages(translations, { root = process.cwd(), dryRu
 }
 
 /**
- * Remove keys across existing locales, preserving the order of remaining keys.
+ * Removes keys across existing locales, preserving the order of remaining keys.
  * @param {string[]} keys
  * @param {{root?: string, dryRun?: boolean}} [options]
  * @returns {string[]} Changed file paths (also returned during a dry run).

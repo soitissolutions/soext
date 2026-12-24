@@ -6,34 +6,147 @@ import path from 'node:path'
 import { afterEach, beforeEach, mock, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { devSafari } from '../index.mjs'
+import {
+  archiveSafari,
+  devSafari,
+  findSafariArchive,
+  recordArchiveDistribution,
+  verifySafariArchive,
+} from '../index.mjs'
 import { selectSimulator } from '../safari.mjs'
 
 const execFileSync = childProcess.execFileSync
 const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
 let root
+let archivesDir
 let calls
 let devices
 let buildError
+let plistMap
+
+function writeFile(filePath, content) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true })
+  fs.writeFileSync(
+    filePath,
+    typeof content == 'string' ? content : JSON.stringify(content, null, 2),
+  )
+}
+
+function createFakeArchive(
+  archivePath,
+  {
+    platform,
+    name = 'Renamed Extension',
+    version = '1.2.3',
+    buildNumber = '42',
+    encryption = false,
+    manifestVersion = version,
+    includePopup = true,
+    distributions,
+  },
+) {
+  const isMac = platform == 'macos'
+  const scheme = `${name} (${isMac ? 'macOS' : 'iOS'})`
+  const appRel = `Applications/${name}.app`
+  const appPath = path.join(archivePath, 'Products', appRel)
+  const appPlist = isMac
+    ? path.join(appPath, 'Contents', 'Info.plist')
+    : path.join(appPath, 'Info.plist')
+  const appexPath = isMac
+    ? path.join(appPath, 'Contents', 'PlugIns', `${name} Extension.appex`)
+    : path.join(appPath, 'PlugIns', `${name} Extension.appex`)
+  const appexPlist = isMac
+    ? path.join(appexPath, 'Contents', 'Info.plist')
+    : path.join(appexPath, 'Info.plist')
+  const resourcesDir = isMac ? path.join(appexPath, 'Contents', 'Resources') : appexPath
+
+  const archivePlist = path.join(archivePath, 'Info.plist')
+  writeFile(archivePlist, '<plist/>')
+  writeFile(appPlist, '<plist/>')
+  writeFile(appexPlist, '<plist/>')
+  writeFile(path.join(resourcesDir, 'manifest.json'), {
+    manifest_version: 3,
+    name,
+    version: manifestVersion,
+  })
+  if (includePopup) writeFile(path.join(resourcesDir, 'browser_action.html'), '<body/>')
+
+  plistMap.set(archivePlist, {
+    ApplicationProperties: {
+      ApplicationPath: appRel,
+      CFBundleIdentifier: 'dev.example.RenamedExtension',
+      CFBundleShortVersionString: version,
+      CFBundleVersion: buildNumber,
+      Team: '2RDKJDLNY8',
+    },
+    ArchiveVersion: 2,
+    CreationDate: '2026-12-24T01:00:00Z',
+    Name: scheme,
+    SchemeName: scheme,
+    ...(distributions ? { Distributions: distributions } : {}),
+  })
+  plistMap.set(appPlist, {
+    CFBundleShortVersionString: version,
+    CFBundleVersion: buildNumber,
+    ITSAppUsesNonExemptEncryption: encryption,
+  })
+  plistMap.set(appexPlist, {
+    CFBundleShortVersionString: version,
+    CFBundleVersion: buildNumber,
+  })
+}
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'soext-safari-'))
+  archivesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'soext-archives-'))
   fs.mkdirSync(path.join(root, 'safari', 'Renamed Extension.xcodeproj'), { recursive: true })
+  writeFile(path.join(root, 'manifest.mv3.json'), {
+    manifest_version: 3,
+    name: 'Renamed Extension',
+    version: '1.2.3',
+  })
+  writeFile(path.join(root, 'safari/Shared (Extension)/Resources/manifest.json'), {
+    manifest_version: 3,
+    name: 'Renamed Extension',
+    version: '1.2.3',
+  })
+  writeFile(
+    path.join(root, 'safari/Renamed Extension.xcodeproj/project.pbxproj'),
+    'CURRENT_PROJECT_VERSION = 42;\nDEVELOPMENT_TEAM = 2RDKJDLNY8;\nMARKETING_VERSION = 1.2.3;\n',
+  )
   fs.writeFileSync(path.join(root, 'options.html'), '<body>Live options</body>')
   fs.writeFileSync(path.join(root, 'manifest.json'), 'Current unpacked browser manifest')
   Object.defineProperty(process, 'platform', { value: 'darwin' })
   calls = []
   devices = {}
   buildError = false
+  plistMap = new Map()
   mock.method(console, 'log', () => {})
   mock.method(console, 'error', () => {})
   mock.method(childProcess, 'execFileSync', (command, args, options) => {
     calls.push({ command, args, options })
     if (command == 'xcrun' && args[1] == 'list') return JSON.stringify({ devices })
+    if (command == 'xcrun' && args[0] == 'python3') {
+      const script = args[2]
+      const target = args[3]
+      if (script.includes('print(json.dumps')) {
+        if (!plistMap.has(target)) throw new Error(`Unexpected plist read: ${target}`)
+        return JSON.stringify(plistMap.get(target))
+      }
+      return ''
+    }
     if (command == '/usr/libexec/PlistBuddy') return 'dev.example.RenamedExtension\n'
-    if (command == 'xcodebuild' && buildError) {
-      fs.writeSync(options.stdio[1], 'Useful compiler error\n')
-      throw new Error('xcodebuild failed')
+    if (command == 'xcodebuild') {
+      if (buildError) {
+        fs.writeSync(options.stdio[1], 'Useful compiler error\n')
+        throw new Error('xcodebuild failed')
+      }
+      if (args.includes('archive')) {
+        const archivePath = args[args.indexOf('-archivePath') + 1]
+        const scheme = args[args.indexOf('-scheme') + 1]
+        const platform = scheme.includes('(iOS)') ? 'ios' : 'macos'
+        createFakeArchive(archivePath, { platform })
+      }
     }
     return ''
   })
@@ -43,6 +156,7 @@ afterEach(() => {
   mock.restoreAll()
   Object.defineProperty(process, 'platform', hostPlatform)
   fs.rmSync(root, { recursive: true, force: true })
+  fs.rmSync(archivesDir, { recursive: true, force: true })
 })
 
 test('simulator selection prefers a booted iPhone, then the newest available iOS runtime', () => {
@@ -179,7 +293,140 @@ test('invalid platforms, devices and ambiguous projects fail before generating o
 test('non-macOS hosts get a clear error without running native commands', () => {
   Object.defineProperty(process, 'platform', { value: 'linux' })
   assert.throws(() => devSafari({ root }), /require macOS and Xcode/)
+  assert.throws(() => archiveSafari({ root }), /require macOS and Xcode/)
   assert.equal(calls.length, 0)
+})
+
+test('archiveSafari creates clean Release archives for iOS and macOS with fresh DerivedData and sanity checks', () => {
+  const archived = archiveSafari({ root }, { archivesDir })
+  assert.equal(archived.length, 2)
+  const xcodeCalls = calls.filter(({ command }) => command == 'xcodebuild')
+  assert.equal(xcodeCalls.length, 2)
+  assert.equal(
+    xcodeCalls[0].args[xcodeCalls[0].args.indexOf('-scheme') + 1],
+    'Renamed Extension (iOS)',
+  )
+  assert.equal(
+    xcodeCalls[0].args[xcodeCalls[0].args.indexOf('-destination') + 1],
+    'generic/platform=iOS',
+  )
+  assert.equal(xcodeCalls[0].args[xcodeCalls[0].args.indexOf('-configuration') + 1], 'Release')
+  assert.equal(
+    xcodeCalls[1].args[xcodeCalls[1].args.indexOf('-scheme') + 1],
+    'Renamed Extension (macOS)',
+  )
+  assert.equal(
+    xcodeCalls[1].args[xcodeCalls[1].args.indexOf('-destination') + 1],
+    'generic/platform=macOS',
+  )
+
+  // Fresh temporary derivedData directories are cleaned up afterwards
+  for (const call of xcodeCalls) {
+    const derived = call.args[call.args.indexOf('-derivedDataPath') + 1]
+    assert.equal(fs.existsSync(derived), false)
+  }
+  assert.equal(
+    fs.readFileSync(path.join(root, 'browser_action.html'), 'utf8'),
+    '<body class="browserAction">Live options</body>',
+  )
+  assert.equal(
+    fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'),
+    'Current unpacked browser manifest',
+  )
+})
+
+test('archiveSafari dry-run reports planned archives without calling xcodebuild or writing files', () => {
+  const archived = archiveSafari({ root }, { archivesDir, dryRun: true })
+  assert.equal(archived.length, 2)
+  assert.equal(calls.length, 0)
+  assert.equal(fs.existsSync(path.join(root, 'browser_action.html')), false)
+})
+
+test('verifySafariArchive catches encryption flag, version mismatch, and missing popup', () => {
+  const badEncryption = path.join(archivesDir, '2026-12-24', 'BadEnc.xcarchive')
+  createFakeArchive(badEncryption, { platform: 'ios', encryption: true })
+  assert.throws(
+    () =>
+      verifySafariArchive(badEncryption, { version: '1.2.3', buildNumber: '42', platform: 'ios' }),
+    /ITSAppUsesNonExemptEncryption/,
+  )
+
+  const badManifest = path.join(archivesDir, '2026-12-24', 'BadManifest.xcarchive')
+  createFakeArchive(badManifest, { platform: 'macos', manifestVersion: '1.2.2' })
+  assert.throws(
+    () =>
+      verifySafariArchive(badManifest, { version: '1.2.3', buildNumber: '42', platform: 'macos' }),
+    /manifest\.json version mismatch/,
+  )
+
+  const missingPopup = path.join(archivesDir, '2026-12-24', 'NoPopup.xcarchive')
+  createFakeArchive(missingPopup, { platform: 'ios', includePopup: false })
+  assert.throws(
+    () =>
+      verifySafariArchive(missingPopup, {
+        version: '1.2.3',
+        buildNumber: '42',
+        platform: 'ios',
+        requirePopup: true,
+      }),
+    /browser_action\.html not found/,
+  )
+  // Extensions without options.html do not require browser_action.html
+  assert.equal(
+    verifySafariArchive(missingPopup, { version: '1.2.3', buildNumber: '42', platform: 'ios' })
+      .version,
+    '1.2.3',
+  )
+})
+
+test('findSafariArchive returns the newest matching archive and recordArchiveDistribution writes when absent', () => {
+  const older = path.join(
+    archivesDir,
+    '2026-12-23',
+    'Renamed Extension (iOS) 2026-12-23 10.00.00.xcarchive',
+  )
+  const newer = path.join(
+    archivesDir,
+    '2026-12-24',
+    'Renamed Extension (iOS) 2026-12-24 10.00.00.xcarchive',
+  )
+  createFakeArchive(older, { platform: 'ios' })
+  plistMap.get(path.join(older, 'Info.plist')).CreationDate = '2026-12-23T01:00:00Z'
+  createFakeArchive(newer, { platform: 'ios' })
+  plistMap.get(path.join(newer, 'Info.plist')).CreationDate = '2026-12-24T05:00:00Z'
+
+  const found = findSafariArchive(root, 'ios', { archivesDir })
+  assert.equal(found.archivePath, newer)
+
+  assert.equal(
+    recordArchiveDistribution(newer, {
+      adamId: '6478456678',
+      teamId: '2RDKJDLNY8',
+      buildNumber: '42',
+    }),
+    true,
+  )
+  const appendCall = calls.find(
+    ({ command, args }) =>
+      command == 'xcrun' && args[0] == 'python3' && args[2].includes('setdefault("Distributions"'),
+  )
+  assert.ok(appendCall)
+  const written = JSON.parse(appendCall.options.input)
+  assert.equal(written.adamId, '6478456678')
+  assert.equal(written.uploadedBuildNumber, '42')
+
+  // If Distributions already records a successful upload for this build, do nothing
+  plistMap.get(path.join(newer, 'Info.plist')).Distributions = [
+    { destination: 'upload', uploadedBuildNumber: '42', uploadEvent: { state: 'success' } },
+  ]
+  assert.equal(
+    recordArchiveDistribution(newer, {
+      adamId: '6478456678',
+      teamId: '2RDKJDLNY8',
+      buildNumber: '42',
+    }),
+    false,
+  )
 })
 
 test('CLI documents Safari and rejects unsupported combinations before doing work', () => {
@@ -190,12 +437,15 @@ test('CLI documents Safari and rejects unsupported combinations before doing wor
       stdio: 'pipe',
     })
   assert.match(run('--help'), /soext safari \[macos\|ios\]/)
+  assert.match(run('--help'), /soext publish/)
   for (const [args, message] of [
     [['safari', '--dry-run'], /not supported for safari/],
     [['safari', 'android'], /Choose macos or ios/],
     [['safari', '--device', 'phone'], /only supported for iOS/],
     [['build', '--device', 'phone'], /requires safari ios/],
     [['safari', 'ios', 'extra'], /Unknown or incomplete command/],
+    [['prepare', '--mv', '3', '--safari'], /require build/],
+    [['build', '--draft'], /require publish/],
   ])
     assert.throws(() => run(...args), message)
   assert.equal(fs.existsSync(path.join(root, 'browser_action.html')), false)

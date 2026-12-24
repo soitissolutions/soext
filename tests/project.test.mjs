@@ -113,7 +113,7 @@ test('prepare selects MV2/MV3 root variants and generates the popup; clean only 
 test('both ZIPs contain exactly the explicit whitelist and preserve the active development state', async () => {
   prepare(project, 2)
   const before = snapshot()
-  const archives = await build(project)
+  const archives = await build(project, { zips: true })
   assert.deepEqual(snapshot(), before)
   for (const [i, file] of archives.entries()) {
     const contents = await archiveFiles(file)
@@ -127,6 +127,20 @@ test('both ZIPs contain exactly the explicit whitelist and preserve the active d
   assert.deepEqual(snapshot(), before)
   await build(project, { mv: 2, overwrite: true })
   assert.deepEqual(snapshot(), before)
+})
+
+test('default build packages ZIPs without requiring Safari when safari/ is absent', async () => {
+  fs.rmSync(path.join(root, 'safari'), { recursive: true })
+  const archives = await build(project)
+  assert.equal(archives.length, 2)
+  assert.match(archives[0], /\.mv2\.zip$/)
+  assert.match(archives[1], /\.mv3\.zip$/)
+})
+
+test('build validates mutually exclusive zip flags and safari platform requirements', async () => {
+  await assert.rejects(build(project, { zips: true, mv: 2 }), /either --zips or --mv/)
+  await assert.rejects(build(project, { platform: 'ios' }), /--platform requires --safari/)
+  await assert.rejects(build(project, { safari: true, platform: 'android' }), /Choose macos or ios/)
 })
 
 test('dry-run and failed builds leave absent/generated files and existing archives intact', async () => {
@@ -376,7 +390,7 @@ test('local dry-runs preserve files and builds use production manifests after lo
   assert.deepEqual(snapshot(), before)
   prepare(project, 3, { local: true })
   const local = snapshot()
-  for (const archive of await build(project)) {
+  for (const archive of await build(project, { zips: true })) {
     const contents = await archiveFiles(archive)
     const manifest = JSON.parse(contents.get('manifest.json'))
     assert.ok(!JSON.stringify(manifest).includes('http://localhost/*'))

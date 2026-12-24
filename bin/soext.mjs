@@ -11,6 +11,7 @@ import {
   loadProject,
   mergeTranslations,
   prepare,
+  publish,
   removeLocaleMessages,
   startOptionsPreview,
   updateLocaleMessages,
@@ -22,7 +23,8 @@ const help = `Usage:
   soext preview options [--host 127.0.0.1] [--port 5011]
   soext safari [macos|ios] [--device <name or UDID>]
   soext prepare --mv 2|3 [--local]
-  soext build [--mv 2|3] [--overwrite] [--dry-run]
+  soext build [--zips | --mv 2|3] [--safari [--platform ios|macos]] [--overwrite] [--dry-run]
+  soext publish [--store firefox[,chrome,edge,apple]] [--draft] [--notes RELEASE_NOTES.md] [--credentials path] [--overwrite] [--dry-run]
   soext clean [--dry-run]
   soext version patch|minor|major|<version> [--dry-run]
   soext locales update [translations.json] [--dry-run] [--root directory]
@@ -30,6 +32,10 @@ const help = `Usage:
   soext translations merge <updates.json> <dictionary.json> [--dry-run] [--root directory]
 
 Run from the extension root, or select it with --root.
+By default, soext build packages MV2 & MV3 ZIPs and (on macOS with safari/) Safari release archives.
+Pass --zips (or --mv 2|3) for ZIPs only, or --safari [--platform ios|macos] for Safari archives only.
+soext publish reads credentials from ~/.config/soext/credentials.json (or --credentials / SOEXT_CREDENTIALS)
+and release notes from RELEASE_NOTES.md (or --notes).
 Locales update defaults to scripts/translations.json, relative to that root.
 Locale updates use { "messageKey": { "en": "Text", "es": { "message": "Texto" } } }.
 Locale strings preserve message metadata; objects merge their supplied fields.
@@ -43,6 +49,13 @@ try {
     allowPositionals: true,
     options: {
       mv: { type: 'string' },
+      zips: { type: 'boolean' },
+      safari: { type: 'boolean' },
+      platform: { type: 'string' },
+      store: { type: 'string', multiple: true },
+      draft: { type: 'boolean' },
+      notes: { type: 'string' },
+      credentials: { type: 'string' },
       host: { type: 'string' },
       port: { type: 'string' },
       watch: { type: 'boolean' },
@@ -67,6 +80,19 @@ try {
     if (values.device != null && command != 'safari')
       throw new Error('--device requires safari ios')
     if (values.local && command != 'prepare') throw new Error('--local requires prepare')
+    if ((values.zips || values.safari || values.platform != null) && command != 'build')
+      throw new Error('--zips, --safari and --platform require build')
+    if (
+      (values.store?.length ||
+        values.draft ||
+        values.notes != null ||
+        values.credentials != null) &&
+      command != 'publish'
+    ) {
+      throw new Error('--store, --draft, --notes and --credentials require publish')
+    }
+    if (values.overwrite && !['build', 'publish'].includes(command))
+      throw new Error('--overwrite requires build or publish')
     let files
     if (command == 'locales' && action == 'update' && args.length <= 1) {
       const file = path.resolve(options.root, args[0] ?? 'scripts/translations.json')
@@ -98,7 +124,7 @@ try {
         })
         console.log('Watching options.html')
       }
-    } else if (['prepare', 'build', 'clean', 'version'].includes(command)) {
+    } else if (['prepare', 'build', 'publish', 'clean', 'version'].includes(command)) {
       if (positionals.length != (command == 'version' ? 2 : 1))
         throw new Error(`Unexpected arguments for ${command}`)
       if (command == 'prepare' && mv == null)
@@ -106,7 +132,27 @@ try {
       const project = await loadProject(options.root)
       if (command == 'prepare') files = prepare(project, mv, { ...options, local: values.local })
       if (command == 'clean') files = clean(project, options)
-      if (command == 'build') await build(project, { ...options, mv, overwrite: values.overwrite })
+      if (command == 'build') {
+        await build(project, {
+          ...options,
+          mv,
+          zips: values.zips,
+          safari: values.safari,
+          platform: values.platform,
+          overwrite: values.overwrite,
+        })
+      }
+      if (command == 'publish') {
+        const stores = values.store?.flatMap((entry) => entry.split(','))
+        await publish(project, {
+          ...options,
+          stores,
+          draft: values.draft,
+          overwrite: values.overwrite,
+          notesPath: values.notes,
+          credentialsPath: values.credentials,
+        })
+      }
       if (command == 'version')
         console.log(
           `${options.dryRun ? 'Would bump' : 'Bumped'} to v${updateVersion(project, action, options)}`,

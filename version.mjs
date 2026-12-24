@@ -37,11 +37,13 @@ export function updateVersion({ root }, version, { dryRun = false } = {}) {
     )
   }
   const options = path.join(root, 'options.html')
-  const html = fs.readFileSync(options, 'utf8')
-  updates.set(
-    options,
-    html.replace(/(id=["']version["'][^>]*>)[^<]*/, (_, prefix) => `${prefix}v${next}`),
-  )
+  if (fs.existsSync(options)) {
+    const html = fs.readFileSync(options, 'utf8')
+    updates.set(
+      options,
+      html.replace(/(id=["']version["'][^>]*>)[^<]*/, (_, prefix) => `${prefix}v${next}`),
+    )
+  }
   if (safariProject) {
     const file = safariProject
     let project = fs.readFileSync(file, 'utf8')
@@ -59,9 +61,9 @@ export function updateVersion({ root }, version, { dryRun = false } = {}) {
       .replace(/MARKETING_VERSION = [^;]+/g, `MARKETING_VERSION = ${next}`)
     updates.set(file, project)
   }
-  // Include already-prepared files in the same validation/write pass.
+  // Include already-prepared files in the same validation/write pass
   const popup = path.join(root, 'browser_action.html')
-  if (fs.existsSync(popup))
+  if (updates.has(options) && fs.existsSync(popup))
     updates.set(popup, updates.get(options).replace('<body>', '<body class="browserAction">'))
   const active = path.join(root, 'manifest.json')
   if (fs.existsSync(active)) {

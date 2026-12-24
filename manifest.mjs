@@ -27,7 +27,7 @@ function mergeFirefoxOverrides(manifest, overrides) {
   return merged
 }
 
-/** Convert the manifest fields used by our extensions, then apply Firefox overrides. */
+/** Converts the manifest fields used by our extensions, then applies Firefox overrides. */
 export function createFirefoxManifest(base, overrides) {
   if (base.manifest_version != 3)
     throw new Error('Firefox generation requires an MV3 base manifest')

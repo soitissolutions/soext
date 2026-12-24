@@ -28,7 +28,7 @@ export function createPopup({ root = process.cwd(), dryRun = false } = {}) {
 
 export function preparationFiles({ root }, mv) {
   const files = new Map()
-  // Retain CPFT's convention for other manifest-specific root files.
+  // Map manifest-specific root files (e.g. foo.mv3.js -> foo.js)
   for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
     if (entry.isFile() && entry.name.includes(`.mv${mv}.`) && !entry.name.startsWith('manifest.')) {
       files.set(entry.name.replace(`.mv${mv}.`, '.'), entry.name)
@@ -63,7 +63,9 @@ export function preparationContents(project, mv, { local = false } = {}) {
     ]),
   )
   contents.set('manifest.json', Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`))
-  contents.set('browser_action.html', Buffer.from(popupHtml(root)))
+  if (fs.existsSync(path.join(root, 'options.html'))) {
+    contents.set('browser_action.html', Buffer.from(popupHtml(root)))
+  }
   return contents
 }
 

@@ -12,9 +12,19 @@ soext prepare --mv 2
 soext prepare --mv 3
 soext prepare --mv 3 --local # Add localhost access for Extensions Pro development
 
-# Packages MV2 and MV3 in dist/
+# Packages MV2 & MV3 ZIPs in dist/ and (on macOS with safari/) Safari release archives
 soext build
+soext build --zips
 soext build --mv 3 --overwrite
+soext build --safari
+soext build --safari --platform ios
+
+# Publishes the current version to configured stores (auto-building missing artifacts)
+soext publish
+soext publish --dry-run
+soext publish --draft # Uploads and stages without submitting for review
+soext publish --store firefox
+soext publish --store firefox,chrome,edge
 
 # Removes generated unpacked files
 soext clean
@@ -66,7 +76,8 @@ npx addons-linter dist/my_extension-1.2.3.mv2.zip
 _locales/<lang>/messages.json                     # WebExtension locale messages
 manifest.mv3.json                                 # Base manifest and version
 manifest.firefox.json                             # Firefox-specific MV2 overrides
-options.html                                      # Shared options/popup HTML
+options.html                                      # Shared options/popup HTML (optional)
+RELEASE_NOTES.md                                  # Required for Firefox/App Store publishing
 safari/<name>.xcodeproj/project.pbxproj           # Single Xcode project under safari/
 safari/Shared (Extension)/Resources/manifest.json # Required when safari/ exists
 ```
@@ -131,6 +142,72 @@ export default {
     // Return manifest, storageGroup or urlParams
     // configure: async ({ root, params, manifest }) => ({ manifest }),
   },
+  // Optional store publishing configuration
+  publish: {
+    // Firefox AMO reads browser_specific_settings.gecko.id from manifest.firefox.json
+    // (optional: firefox: false, or firefox: { channel: 'listed', defaultLocale: 'en-US' })
+    chrome: {
+      extensionId: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      // publishType: 'DEFAULT_PUBLISH', // or 'STAGED_PUBLISH'
+    },
+    edge: {
+      productId: '00000000-0000-0000-0000-000000000000',
+    },
+    apple: {
+      appId: '1234567890',
+      locales: ['en', 'ja'],
+      // releaseType: 'AFTER_APPROVAL', // or 'MANUAL'
+    },
+  },
+}
+```
+
+### RELEASE_NOTES.md
+
+Provides changelogs for extension stores which need them when publishing new versions.
+
+```markdown
+# 1.2.3
+
+## en
+• Summary of changes
+
+## ja
+• 変更の概要
+```
+
+The `# <version>` heading must match `manifest.mv3.json`.
+
+Section text is sent verbatim to both Firefox AMO (`en` maps to `en-US`, or
+`publish.firefox.defaultLocale`) and the App Store (matches exact regional
+codes first, then falls back to the base language so `en` matches `en-AU`,
+`en-US`, `en-GB`, etc.).
+
+## Publishing credentials
+
+Provide `~/.config/soext/credentials.json` (override with `--credentials` or
+`SOEXT_CREDENTIALS`, or use `AMO_*`, `CWS_*`, `EDGE_*`, `ASC_*` environment
+variables):
+
+```json
+{
+  "firefox": {
+    "apiKey": "user:...",
+    "apiSecret": "..."
+  },
+  "chrome": {
+    "publisherId": "...",
+    "serviceAccountKeyPath": "~/.config/soext/chrome-service-account.json"
+  },
+  "edge": {
+    "clientId": "...",
+    "apiKey": "..."
+  },
+  "apple": {
+    "keyId": "XXXXXXXXXX",
+    "issuerId": "00000000-0000-0000-0000-000000000000",
+    "privateKeyPath": "~/.config/soext/AuthKey_XXXXXXXXXX.p8"
+  }
 }
 ```
 

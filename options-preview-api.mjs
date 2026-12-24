@@ -1,5 +1,5 @@
 /**
- * Install only the extension APIs used by the options/trace pages.
+ * Installs only the extension APIs used by the options/trace pages.
  * This function is serialized by the server and runs before the real page modules.
  * @param {any} window
  * @param {any} config

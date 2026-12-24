@@ -1,7 +1,14 @@
-export { build } from './build.mjs'
+export { build, zipArchivePath } from './build.mjs'
 export { removeLocaleMessages, updateLocaleMessages } from './locales.mjs'
 export { createOptionsPreviewServer, startOptionsPreview } from './options-preview.mjs'
 export { clean, createPopup, loadProject, prepare, selectFiles } from './project.mjs'
-export { devSafari } from './safari.mjs'
+export { buildFirefoxReleaseNotes, parseReleaseNotes, publish } from './publish.mjs'
+export {
+  archiveSafari,
+  devSafari,
+  findSafariArchive,
+  recordArchiveDistribution,
+  verifySafariArchive,
+} from './safari.mjs'
 export { mergeTranslations } from './translations.mjs'
 export { updateVersion } from './version.mjs'

@@ -41,6 +41,8 @@ export function expandHomePath(filePath, baseDir) {
 
 /**
  * Parses a RELEASE_NOTES.md file with `# <version>` and `## <locale|edge-notes>` sections.
+ * @param {string} markdown
+ * @param {{expectedVersion?: string}} [options]
  */
 export function parseReleaseNotes(markdown, { expectedVersion } = {}) {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n')
@@ -149,6 +151,9 @@ export function buildFirefoxReleaseNotes(localeNotes, { defaultLocale = 'en-US' 
   return result
 }
 
+/**
+ * @param {{credentialsPath?: string, env?: NodeJS.ProcessEnv, warn?: typeof console.warn}} [options]
+ */
 export function loadRawCredentials({
   credentialsPath,
   env = process.env,
@@ -182,6 +187,11 @@ export function loadRawCredentials({
   return { path: resolvedPath, baseDir, data: fileData, env }
 }
 
+/**
+ * @param {string} store
+ * @param {ReturnType<typeof loadRawCredentials>} raw
+ * @param {{publisherIdOverride?: string}} [options]
+ */
 function resolveStoreCredentials(store, raw, { publisherIdOverride } = {}) {
   const { data, baseDir, env } = raw
   if (store == 'firefox') {
@@ -276,6 +286,10 @@ function readFirefoxAddonId(project) {
   return firefoxManifest.browser_specific_settings?.gecko?.id ?? null
 }
 
+/**
+ * @param {{root: string, config: any}} project
+ * @param {string[]} [requestedStores]
+ */
 export function resolveStoreSelection(project, requestedStores) {
   const publishConfig = project.config.publish ?? {}
   const configured = {
@@ -317,6 +331,22 @@ export function resolveStoreSelection(project, requestedStores) {
 
 /**
  * Publishes the current extension version to Firefox AMO, Chrome Web Store, Microsoft Edge, and/or Apple App Store.
+ * @param {{root: string, config: any}} project
+ * @param {{
+ *   stores?: string[],
+ *   draft?: boolean,
+ *   dryRun?: boolean,
+ *   overwrite?: boolean,
+ *   notesPath?: string,
+ *   credentialsPath?: string,
+ *   archivesDir?: string,
+ *   env?: NodeJS.ProcessEnv,
+ *   fetch?: typeof globalThis.fetch,
+ *   sleep?: (ms: number) => Promise<void>,
+ *   pollIntervals?: Partial<Record<'firefox' | 'chrome' | 'edge' | 'apple', number>>,
+ *   log?: typeof console.log,
+ *   warn?: typeof console.warn,
+ * }} [options]
  */
 export async function publish(
   project,
@@ -415,6 +445,7 @@ export async function publish(
   }
 
   const rawCredentials = loadRawCredentials({ credentialsPath, env, warn })
+  /** @type {Record<string, ReturnType<typeof resolveStoreCredentials>>} */
   const credentials = {}
   for (const store of stores) {
     credentials[store] = resolveStoreCredentials(store, rawCredentials, {

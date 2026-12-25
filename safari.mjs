@@ -7,6 +7,9 @@ import path from 'node:path'
 import { readManifest } from './manifest.mjs'
 import { createPopup } from './project.mjs'
 
+/** @typedef {'ios' | 'macos'} SafariPlatform */
+
+/** @type {SafariPlatform[]} */
 export const SAFARI_PLATFORMS = ['ios', 'macos']
 
 export function findSafariProject(root) {
@@ -143,6 +146,8 @@ export function formatArchivePath(archivesDir, scheme, now = new Date()) {
 
 /**
  * Sanity-checks a built Safari .xcarchive's Info.plists and bundled WebExtension manifest.
+ * @param {string} archivePath
+ * @param {{version?: string, buildNumber?: string | number, platform?: SafariPlatform, requirePopup?: boolean}} [options]
  */
 export function verifySafariArchive(
   archivePath,
@@ -252,6 +257,9 @@ export function verifySafariArchive(
 
 /**
  * Finds the newest Xcode Organizer archive matching this extension's scheme, version and build number.
+ * @param {string} root
+ * @param {SafariPlatform} platform
+ * @param {{archivesDir?: string, version?: string, buildNumber?: string | number}} [options]
  */
 export function findSafariArchive(
   root,
@@ -305,6 +313,8 @@ export function findSafariArchive(
 
 /**
  * Records an App Store upload event in .xcarchive/Info.plist so Xcode Organizer shows Uploaded status.
+ * @param {string} archivePath
+ * @param {{adamId?: string | number, teamId?: string, buildNumber?: string | number, uploadedAt?: Date | string, warnings?: unknown[]}} [options]
  */
 export function recordArchiveDistribution(
   archivePath,
@@ -361,7 +371,7 @@ export function recordArchiveDistribution(
 /**
  * Creates clean Release .xcarchive(s) in Xcode's Archives directory using a fresh temp DerivedData.
  * @param {{root: string}} project
- * @param {{platforms?: ('ios' | 'macos')[], dryRun?: boolean, archivesDir?: string}} [options]
+ * @param {{platforms?: SafariPlatform[], dryRun?: boolean, archivesDir?: string}} [options]
  */
 export function archiveSafari(
   { root },

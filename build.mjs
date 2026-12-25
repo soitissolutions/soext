@@ -24,7 +24,7 @@ export function zipArchivePath(project, mv, version) {
  *   mv?: 2 | 3,
  *   zips?: boolean,
  *   safari?: boolean,
- *   platform?: 'ios' | 'macos',
+ *   platform?: import('./safari.mjs').SafariPlatform,
  *   dryRun?: boolean,
  *   overwrite?: boolean,
  *   archivesDir?: string,

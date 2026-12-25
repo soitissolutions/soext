@@ -39,10 +39,11 @@ export function updateVersion({ root }, version, { dryRun = false } = {}) {
   const options = path.join(root, 'options.html')
   if (fs.existsSync(options)) {
     const html = fs.readFileSync(options, 'utf8')
-    updates.set(
-      options,
-      html.replace(/(id=["']version["'][^>]*>)[^<]*/, (_, prefix) => `${prefix}v${next}`),
+    const updated = html.replace(
+      /(id=["']version["'][^>]*>)v\d+\.\d+\.\d+/,
+      (_, prefix) => `${prefix}v${next}`,
     )
+    if (updated != html) updates.set(options, updated)
   }
   if (safariProject) {
     const file = safariProject

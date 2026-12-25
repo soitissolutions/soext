@@ -195,6 +195,17 @@ test('version updates all manifests, HTML and Xcode targets, including already-p
   assert.throws(() => updateVersion(project, '1.0.0'), /higher/)
 })
 
+test('version leaves an empty #version element untouched for dynamically injected versions', () => {
+  write('options.html', '<html><body><div id="version"></div></body></html>\n')
+  prepare(project, 3)
+  assert.equal(updateVersion(project, 'patch'), '1.2.4')
+  assert.equal(read('options.html'), '<html><body><div id="version"></div></body></html>\n')
+  assert.equal(
+    read('browser_action.html'),
+    '<html><body class="browserAction"><div id="version"></div></body></html>\n',
+  )
+})
+
 test('version updates a prepared Firefox manifest while keeping overrides unchanged', () => {
   prepare(project, 2)
   const overrides = read('manifest.firefox.json')

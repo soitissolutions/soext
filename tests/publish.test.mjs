@@ -55,7 +55,12 @@ beforeEach(() => {
       },
     },
   }
-  write('manifest.mv3.json', { manifest_version: 3, name: 'Demo', version: '2.1.0' })
+  write('manifest.mv3.json', {
+    manifest_version: 3,
+    name: 'Demo',
+    version: '2.1.0',
+    action: { default_popup: 'browser_action.html' },
+  })
   write('manifest.firefox.json', {
     browser_specific_settings: { gecko: { id: 'demo@example.com' } },
   })

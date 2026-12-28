@@ -87,6 +87,10 @@ safari/Shared (Extension)/Resources/manifest.json # Required when safari/ exists
 
 ### Generated files
 
+Preparation and ZIP builds generate `browser_action.html` from `options.html`
+only when the target manifest's `action.default_popup` (MV3) or
+`browser_action.default_popup` (MV2) references `browser_action.html`.
+
 ```text
 browser_action.html # Popup
 dist/               # Extension ZIP archives

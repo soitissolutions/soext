@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 import yauzl from 'yauzl'
 
-import { build, clean, prepare, selectFiles, updateVersion } from '../index.mjs'
+import { build, clean, createPopup, prepare, selectFiles, updateVersion } from '../index.mjs'
 import { readTargetManifest } from '../manifest.mjs'
 
 let root
@@ -72,7 +72,12 @@ beforeEach(() => {
       ],
     },
   }
-  write('manifest.mv3.json', { manifest_version: 3, name: 'Example', version: '1.2.3' })
+  write('manifest.mv3.json', {
+    manifest_version: 3,
+    name: 'Example',
+    version: '1.2.3',
+    action: { default_popup: 'browser_action.html' },
+  })
   write('manifest.firefox.json', {})
   for (const mv of [2, 3]) write(`variant.mv${mv}.js`, `version${mv}`)
   write('options.html', '<body><span id="version">v1.2.3<b>Debug</b></span></body>')
@@ -108,6 +113,39 @@ test('prepare selects MV2/MV3 root variants and generates the popup; clean only 
   assert.ok(fs.existsSync(path.join(root, 'options.html')))
   assert.ok(fs.existsSync(path.join(root, 'manifest.mv3.json')))
   assert.ok(fs.existsSync(path.join(root, 'manifest.firefox.json')))
+})
+
+test('prepare and ZIP builds skip popup generation unless the target manifest requests it', async () => {
+  project.config.files = project.config.files.filter((file) => file != 'browser_action.html')
+  for (const action of [undefined, {}, { default_popup: 'custom-popup.html' }]) {
+    const manifest = json('manifest.mv3.json')
+    delete manifest.action
+    if (action) manifest.action = action
+    write('manifest.mv3.json', manifest)
+    // An options-only page need not support popupHtml's <body> transformation.
+    write('options.html', '<body class="options">Standalone options</body>')
+    for (const mv of [2, 3]) {
+      assert.equal(prepare(project, mv, { dryRun: true }).includes('browser_action.html'), false)
+      prepare(project, mv)
+      assert.equal(fs.existsSync(path.join(root, 'browser_action.html')), false)
+      const [archive] = await build(project, { mv, overwrite: true })
+      assert.equal((await archiveFiles(archive)).has('browser_action.html'), false)
+    }
+  }
+})
+
+test('popup generation respects Firefox overrides independently of Chrome', () => {
+  write('manifest.firefox.json', { browser_action: { default_popup: 'custom-popup.html' } })
+  assert.equal(prepare(project, 2).includes('browser_action.html'), false)
+  assert.equal(fs.existsSync(path.join(root, 'browser_action.html')), false)
+  assert.equal(prepare(project, 3).includes('browser_action.html'), true)
+  assert.match(read('browser_action.html'), /<body class="browserAction">/)
+})
+
+test('explicit popup generation works without a popup in the manifest', () => {
+  write('manifest.mv3.json', { manifest_version: 3, name: 'Example', version: '1.2.3' })
+  createPopup({ root })
+  assert.match(read('browser_action.html'), /<body class="browserAction">/)
 })
 
 test('both ZIPs contain exactly the explicit whitelist and preserve the active development state', async () => {

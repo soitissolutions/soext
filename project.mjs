@@ -63,7 +63,8 @@ export function preparationContents(project, mv, { local = false } = {}) {
     ]),
   )
   contents.set('manifest.json', Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`))
-  if (fs.existsSync(path.join(root, 'options.html'))) {
+  const popup = (mv == 3 ? manifest.action : manifest.browser_action)?.default_popup
+  if (popup == 'browser_action.html' && fs.existsSync(path.join(root, 'options.html'))) {
     contents.set('browser_action.html', Buffer.from(popupHtml(root)))
   }
   return contents

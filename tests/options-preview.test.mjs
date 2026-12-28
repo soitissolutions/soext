@@ -136,12 +136,20 @@ test('does not serve unlisted files or whitelisted symlinks outside the extensio
     assert.equal((await fetch(`${origin}${route}`)).status, 404)
   }
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'soext-preview-outside-'))
+  const windows = process.platform == 'win32'
+  const link = path.join(root, windows ? 'icons' : 'icons/private.png')
   try {
     fs.writeFileSync(path.join(outside, 'private.png'), 'Outside')
-    fs.mkdirSync(path.join(root, 'icons'))
-    fs.symlinkSync(path.join(outside, 'private.png'), path.join(root, 'icons/private.png'))
+    // Directory junctions exercise realpath containment without Windows symlink privileges
+    if (windows) fs.symlinkSync(outside, link, 'junction')
+    else {
+      fs.mkdirSync(path.join(root, 'icons'))
+      fs.symlinkSync(path.join(outside, 'private.png'), link)
+    }
+    assert.equal(fs.readFileSync(path.join(root, 'icons/private.png'), 'utf8'), 'Outside')
     assert.equal((await fetch(`${origin}/icons/private.png`)).status, 404)
   } finally {
+    if (fs.existsSync(link)) fs.unlinkSync(link)
     fs.rmSync(outside, { recursive: true, force: true })
   }
   assert.throws(

@@ -201,14 +201,24 @@ test('whitelist fails on missing paths, exclusions and external links', () => {
     assert.throws(() => selectFiles({ root, config: { files: ['manifest.json', pattern] } }))
   }
   const external = fs.mkdtempSync(path.join(os.tmpdir(), 'soext-external-'))
+  const windows = process.platform == 'win32'
+  const link = path.join(root, windows ? 'outside' : 'outside.txt')
+  const linkedFile = windows ? 'outside/private.txt' : 'outside.txt'
   try {
     fs.writeFileSync(path.join(external, 'private.txt'), 'Not extension data')
-    fs.symlinkSync(path.join(external, 'private.txt'), path.join(root, 'outside.txt'))
+    // Directory junctions exercise realpath containment without Windows symlink privileges
+    fs.symlinkSync(
+      windows ? external : path.join(external, 'private.txt'),
+      link,
+      windows ? 'junction' : 'file',
+    )
+    assert.equal(fs.readFileSync(path.join(root, linkedFile), 'utf8'), 'Not extension data')
     assert.throws(
-      () => selectFiles({ root, config: { files: ['manifest.json', 'outside.txt'] } }),
-      /outside/,
+      () => selectFiles({ root, config: { files: ['manifest.json', linkedFile] } }),
+      /Whitelisted file is outside the extension/,
     )
   } finally {
+    if (fs.existsSync(link)) fs.unlinkSync(link)
     fs.rmSync(external, { recursive: true, force: true })
   }
 })

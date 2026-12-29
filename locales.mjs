@@ -23,16 +23,34 @@ function saveChanges(changes, dryRun) {
   return changedFiles
 }
 
+function sortMessages(messages) {
+  const entries = Object.entries(messages).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  return Object.fromEntries(entries)
+}
+
+export function readLocaleCatalogs(localesDir) {
+  const catalogs = new Map()
+  for (const entry of fs
+    .readdirSync(localesDir, { withFileTypes: true })
+    .sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!entry.isDirectory()) continue
+    const file = path.join(localesDir, entry.name, 'messages.json')
+    if (!fs.existsSync(file)) continue
+    catalogs.set(entry.name, readMessages(file))
+  }
+  return catalogs
+}
+
 /**
- * Merges message-first translations into an extension's locale files.
- * Validates every update and reads every affected file before writing any changes.
+ * Validates and merges key-first translations onto locale catalogs without touching disk.
+ * @param {Map<string, Record<string, any>>} catalogs
  * @param {Record<string, Record<string, unknown>>} translations
- * @param {{root?: string, dryRun?: boolean}} [options]
- * @returns {string[]} Changed file paths (also returned during a dry run).
+ * @returns {{merged: Map<string, Record<string, any>>, touched: Set<string>}}
  */
-export function updateLocaleMessages(translations, { root = process.cwd(), dryRun = false } = {}) {
+export function mergeLocaleCatalogs(catalogs, translations) {
   if (!isObject(translations)) throw new Error('Expected a translations object')
-  const changes = new Map()
+  const merged = new Map([...catalogs].map(([locale, messages]) => [locale, { ...messages }]))
+  const touched = new Set()
   for (const [key, entry] of Object.entries(translations)) {
     if (!key || !isObject(entry)) throw new Error(`Invalid translations for ${key}`)
     let locales = entry
@@ -66,15 +84,31 @@ export function updateLocaleMessages(translations, { root = process.cwd(), dryRu
       if (!isObject(update) || typeof update.message != 'string') {
         throw new Error(`Expected a string or message object for ${key}.${locale}`)
       }
-      const file = path.resolve(root, '_locales', locale, 'messages.json')
-      const messages = changes.get(file) ?? readMessages(file)
+      const messages = merged.get(locale)
+      if (!messages) throw new Error(`Unknown locale in translations: ${locale}`)
       // A computed property also safely handles keys such as __proto__
-      changes.set(file, { ...messages, [key]: { ...messages[key], ...shared, ...update } })
+      merged.set(locale, { ...messages, [key]: { ...messages[key], ...shared, ...update } })
+      touched.add(locale)
     }
   }
-  for (const [file, messages] of changes) {
-    const entries = Object.entries(messages).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    changes.set(file, Object.fromEntries(entries))
+  for (const [locale, messages] of merged) merged.set(locale, sortMessages(messages))
+  return { merged, touched }
+}
+
+/**
+ * Merges message-first translations into an extension's locale files.
+ * Validates every update and reads every affected file before writing any changes.
+ * @param {Record<string, Record<string, unknown>>} translations
+ * @param {{root?: string, dryRun?: boolean}} [options]
+ * @returns {string[]} Changed file paths (also returned during a dry run).
+ */
+export function updateLocaleMessages(translations, { root = process.cwd(), dryRun = false } = {}) {
+  const localesDir = path.resolve(root, '_locales')
+  const catalogs = readLocaleCatalogs(localesDir)
+  const { merged, touched } = mergeLocaleCatalogs(catalogs, translations)
+  const changes = new Map()
+  for (const locale of touched) {
+    changes.set(path.join(localesDir, locale, 'messages.json'), merged.get(locale))
   }
   return saveChanges(changes, dryRun)
 }

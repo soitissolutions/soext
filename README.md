@@ -40,6 +40,7 @@ soext version 1.2.3
 soext locales update
 soext locales update scripts/translations.json
 soext locales remove obsoleteKey anotherObsoleteKey # Removes keys
+soext locales safari # Merges safari/locales.json into safari/Shared (Extension)/Resources/_locales
 
 # Merges translations files (see format below)
 soext translations merge translations.json scripts/locales/base-locales.json
@@ -55,6 +56,7 @@ soext prepare --mv 3 --root ../my-extension
 # Serves the live options page at http://127.0.0.1:5011/
 # http://127.0.0.1:5011/browser_action.html to preview the popup version
 # http://127.0.0.1:5011/?lang=ja to set a language
+# http://127.0.0.1:5011/?safari=1 to apply safari/locales.json overrides
 # http://127.0.0.1:5011/?reset=1 to clear preview settings
 soext preview options
 soext preview options --port 5012 --host 0.0.0.0
@@ -79,6 +81,7 @@ manifest.firefox.json                             # Firefox-specific MV2 overrid
 options.html                                      # Shared options/popup HTML (optional)
 RELEASE_NOTES.md                                  # Required for Firefox/App Store publishing
 safari/<name>.xcodeproj/project.pbxproj           # Single Xcode project under safari/
+safari/locales.json                               # Optional Safari-only locale overrides (key-first)
 safari/Shared (Extension)/Resources/manifest.json # Required when safari/ exists
 ```
 
@@ -92,9 +95,10 @@ only when the target manifest's `action.default_popup` (MV3) or
 `browser_action.default_popup` (MV2) references `browser_action.html`.
 
 ```text
-browser_action.html # Popup
-dist/               # Extension ZIP archives
-manifest.json       # Final manifest for extension version
+browser_action.html                               # Popup
+dist/                                             # Extension ZIP archives
+manifest.json                                     # Final manifest for extension version
+safari/Shared (Extension)/Resources/_locales/     # Generated when safari/locales.json exists
 ```
 
 ### manifest.firefox.json

@@ -7,6 +7,7 @@ export {
   archiveSafari,
   devSafari,
   findSafariArchive,
+  prepareSafariLocales,
   recordArchiveDistribution,
   verifySafariArchive,
 } from './safari.mjs'

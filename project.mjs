@@ -84,9 +84,13 @@ export function clean(project, { dryRun = false } = {}) {
   for (const mv of [2, 3]) {
     for (const file of preparationFiles(project, mv).keys()) files.add(file)
   }
+  if (fs.existsSync(path.join(project.root, 'safari/locales.json'))) {
+    files.add('safari/Shared (Extension)/Resources/_locales')
+  }
   const existing = [...files].filter((file) => fs.existsSync(path.join(project.root, file)))
   if (!dryRun) {
-    for (const file of existing) fs.rmSync(path.join(project.root, file))
+    for (const file of existing)
+      fs.rmSync(path.join(project.root, file), { recursive: true, force: true })
   }
   return existing
 }

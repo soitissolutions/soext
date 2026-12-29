@@ -174,6 +174,27 @@ test('uses real catalogs, regional/default-language fallback and literal placeho
   assert.equal((await fetch(`${origin}/__preview/api.js?lang=unknown`)).status, 400)
 })
 
+test('applies safari/locales.json overrides and safari manifest when safari=1 is requested', async () => {
+  write('safari/Shared (Extension)/Resources/manifest.json', {
+    name: 'Safari Manifest',
+    version: '1.0.0',
+    default_locale: 'en',
+  })
+  write('safari/locales.json', {
+    fallback: { en: 'Safari fallback' },
+    greeting: { fr: 'Salut Safari $1!' },
+  })
+  const normal = await api('?lang=fr')
+  assert.equal(normal.i18n.getMessage('fallback'), 'English fallback')
+  assert.equal(normal.runtime.getManifest().name, 'Example')
+
+  const safari = await api('?lang=fr&safari=1')
+  assert.equal(safari.i18n.getMessage('fallback'), 'Safari fallback')
+  assert.equal(safari.i18n.getMessage('greeting', 'monde'), 'Salut Safari monde!')
+  assert.equal(safari.runtime.getManifest().name, 'Safari Manifest')
+  assert.equal(new URL(safari.runtime.getURL('options.html')).searchParams.get('safari'), '1')
+})
+
 test('supports old and new storage listener locations, callback APIs and cloned results', async () => {
   const browser = await api()
   assert.equal(browser.storage.local.onChanged, browser.storage.onChanged)

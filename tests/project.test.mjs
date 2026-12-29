@@ -113,6 +113,14 @@ test('prepare selects MV2/MV3 root variants and generates the popup; clean only 
   assert.ok(fs.existsSync(path.join(root, 'options.html')))
   assert.ok(fs.existsSync(path.join(root, 'manifest.mv3.json')))
   assert.ok(fs.existsSync(path.join(root, 'manifest.firefox.json')))
+  write('safari/locales.json', { hello: { en: 'Safari' } })
+  write('safari/Shared (Extension)/Resources/_locales/en/messages.json', {})
+  assert.deepEqual(clean(project), ['safari/Shared (Extension)/Resources/_locales'])
+  assert.equal(
+    fs.existsSync(path.join(root, 'safari/Shared (Extension)/Resources/_locales')),
+    false,
+  )
+  assert.ok(fs.existsSync(path.join(root, 'safari/locales.json')))
 })
 
 test('prepare and ZIP builds skip popup generation unless the target manifest requests it', async () => {

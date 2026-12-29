@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
+import { mergeLocaleCatalogs, readLocaleCatalogs } from './locales.mjs'
 import { readManifest } from './manifest.mjs'
 import { createPopup } from './project.mjs'
 
@@ -11,6 +12,66 @@ import { createPopup } from './project.mjs'
 
 /** @type {SafariPlatform[]} */
 export const SAFARI_PLATFORMS = ['ios', 'macos']
+export const SAFARI_LOCALES_OVERRIDES = 'safari/locales.json'
+export const SAFARI_LOCALES_DIR = 'safari/Shared (Extension)/Resources/_locales'
+
+/**
+ * Generates Safari-specific _locales by merging root _locales with safari/locales.json.
+ * Returns [] when safari/locales.json does not exist.
+ * @param {{root?: string, dryRun?: boolean}} [options]
+ * @returns {string[]} Written or removed paths (also returned during a dry run).
+ */
+export function prepareSafariLocales({ root = process.cwd(), dryRun = false } = {}) {
+  root = path.resolve(root)
+  const overridesPath = path.join(root, SAFARI_LOCALES_OVERRIDES)
+  if (!fs.existsSync(overridesPath)) return []
+
+  const localesDir = path.join(root, '_locales')
+  if (!fs.existsSync(localesDir)) {
+    throw new Error(`Cannot apply ${SAFARI_LOCALES_OVERRIDES}: missing _locales directory`)
+  }
+  const catalogs = readLocaleCatalogs(localesDir)
+  if (!catalogs.size) {
+    throw new Error(`Cannot apply ${SAFARI_LOCALES_OVERRIDES}: no locale files found in _locales`)
+  }
+  const overrides = JSON.parse(fs.readFileSync(overridesPath, 'utf8'))
+  const { merged } = mergeLocaleCatalogs(catalogs, overrides)
+
+  const outputDir = path.join(root, SAFARI_LOCALES_DIR)
+  const changed = []
+  for (const [locale, messages] of merged) {
+    const file = path.join(outputDir, locale, 'messages.json')
+    const content = `${JSON.stringify(messages, null, 2)}\n`
+    if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') == content) continue
+    changed.push(file)
+    if (!dryRun) {
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, content, 'utf8')
+    }
+  }
+  if (fs.existsSync(outputDir)) {
+    for (const entry of fs
+      .readdirSync(outputDir, { withFileTypes: true })
+      .sort((a, b) => a.name.localeCompare(b.name))) {
+      if (merged.has(entry.name)) continue
+      const stale = path.join(outputDir, entry.name)
+      changed.push(stale)
+      if (!dryRun) fs.rmSync(stale, { recursive: true, force: true })
+    }
+  }
+  return changed
+}
+
+function assertSafariLocalesReference(projectPath, root) {
+  if (!fs.existsSync(path.join(root, SAFARI_LOCALES_OVERRIDES))) return
+  const pbxprojPath = path.join(projectPath, 'project.pbxproj')
+  const pbxproj = fs.readFileSync(pbxprojPath, 'utf8')
+  if (/path\s*=\s*"?\.\.\/\.\.\/\.\.\/_locales"?;/.test(pbxproj)) {
+    throw new Error(
+      `${SAFARI_LOCALES_OVERRIDES} exists, but ${pbxprojPath} still references ../../../_locales. Point it at ${SAFARI_LOCALES_DIR} instead.`,
+    )
+  }
+}
 
 export function findSafariProject(root) {
   const directory = path.join(root, 'safari')
@@ -385,8 +446,12 @@ export function archiveSafari(
   }
   root = path.resolve(root)
   const metadata = readSafariMetadata(root)
+  assertSafariLocalesReference(metadata.projectPath, root)
   const hasOptions = fs.existsSync(path.join(root, 'options.html'))
-  if (!dryRun && hasOptions) createPopup({ root })
+  if (!dryRun) {
+    if (hasOptions) createPopup({ root })
+    prepareSafariLocales({ root })
+  }
 
   const archives = []
   for (const platform of platforms) {
@@ -482,6 +547,7 @@ export function devSafari({ root }, { platform = 'macos', device } = {}) {
     throw new Error('Safari development builds require macOS and Xcode.')
   root = path.resolve(root)
   const project = findSafariProject(root)
+  assertSafariLocalesReference(project, root)
   const name = path.basename(project, '.xcodeproj')
   const simulator =
     platform == 'ios'
@@ -500,6 +566,7 @@ export function devSafari({ root }, { platform = 'macos', device } = {}) {
       : null
 
   if (fs.existsSync(path.join(root, 'options.html'))) createPopup({ root })
+  prepareSafariLocales({ root })
   const derivedData = path.join(root, '.scratch', `safari-${platform}`)
   const log = path.join(root, '.scratch', `safari-${platform}.log`)
   fs.mkdirSync(path.dirname(log), { recursive: true })

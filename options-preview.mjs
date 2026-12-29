@@ -4,8 +4,10 @@ import path from 'node:path'
 
 import { minimatch } from 'minimatch'
 
+import { mergeLocaleCatalogs } from './locales.mjs'
 import { installOptionsPreviewApi } from './options-preview-api.mjs'
 import { whitelistPatterns } from './project.mjs'
+import { SAFARI_LOCALES_OVERRIDES } from './safari.mjs'
 
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
@@ -47,7 +49,10 @@ export function createOptionsPreviewServer({ root = process.cwd(), config }) {
   }
 
   async function configuration(params, acceptLanguage) {
-    let manifestFile = 'manifest.json'
+    const safariMode = params.get('safari') == '1'
+    let manifestFile = safariMode
+      ? 'safari/Shared (Extension)/Resources/manifest.json'
+      : 'manifest.json'
     try {
       await realpath(path.join(root, manifestFile))
     } catch (error) {
@@ -71,19 +76,41 @@ export function createOptionsPreviewServer({ root = process.cwd(), config }) {
     if (!locale && params.has('lang'))
       throw invalid(`Unknown locale. Available: ${available.join(', ')}`)
     locale ||= defaultLocale
-    const base = JSON.parse(
+    let base = JSON.parse(
       await readFile(path.join(root, '_locales', defaultLocale, 'messages.json'), 'utf8'),
     )
-    const localized = JSON.parse(
+    let localized = JSON.parse(
       await readFile(path.join(root, '_locales', locale, 'messages.json'), 'utf8'),
     )
+    if (safariMode) {
+      try {
+        const safariOverrides = JSON.parse(
+          await readFile(path.join(root, SAFARI_LOCALES_OVERRIDES), 'utf8'),
+        )
+        const catalogs = new Map(
+          await Promise.all(
+            available.map(async (name) => [
+              name,
+              JSON.parse(
+                await readFile(path.join(root, '_locales', name, 'messages.json'), 'utf8'),
+              ),
+            ]),
+          ),
+        )
+        const { merged } = mergeLocaleCatalogs(catalogs, safariOverrides)
+        base = merged.get(defaultLocale) ?? base
+        localized = merged.get(locale) ?? localized
+      } catch (error) {
+        if (error.code != 'ENOENT') throw error
+      }
+    }
     const overrides = {}
     for (const [key, storageKey] of Object.entries(preview.parameters ?? {})) {
       const value = params.get(key)
       if (value == null) continue
       overrides[storageKey] = value
     }
-    const persistent = new Set(['lang', ...Object.keys(preview.parameters ?? {})])
+    const persistent = new Set(['lang', 'safari', ...Object.keys(preview.parameters ?? {})])
     const urlParams = {
       ...Object.fromEntries([...params].filter(([key]) => persistent.has(key))),
       ...configured.urlParams,

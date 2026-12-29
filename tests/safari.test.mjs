@@ -10,6 +10,7 @@ import {
   archiveSafari,
   devSafari,
   findSafariArchive,
+  prepareSafariLocales,
   recordArchiveDistribution,
   verifySafariArchive,
 } from '../index.mjs'
@@ -449,4 +450,93 @@ test('CLI documents Safari and rejects unsupported combinations before doing wor
   ])
     assert.throws(() => run(...args), message)
   assert.equal(fs.existsSync(path.join(root, 'browser_action.html')), false)
+})
+
+test('prepareSafariLocales merges safari/locales.json over _locales, prunes stale locales, and respects dry-run', () => {
+  assert.deepEqual(prepareSafariLocales({ root }), [])
+  writeFile(path.join(root, '_locales/en/messages.json'), {
+    extensionName: { message: 'Control Panel for YouTube', description: 'Name' },
+    untouched: { message: 'Keep me' },
+  })
+  writeFile(path.join(root, '_locales/ja/messages.json'), {
+    extensionName: { message: 'コントロールパネル for YouTube' },
+  })
+  writeFile(path.join(root, 'safari/locales.json'), {
+    extensionName: {
+      en: 'Control Panel for Tube',
+      ja: 'コントロールパネル for Tube',
+    },
+  })
+  writeFile(path.join(root, 'safari/Shared (Extension)/Resources/_locales/stale/messages.json'), {})
+
+  const dry = prepareSafariLocales({ root, dryRun: true })
+  assert.equal(dry.length, 3)
+  assert.equal(
+    fs.existsSync(path.join(root, 'safari/Shared (Extension)/Resources/_locales/en/messages.json')),
+    false,
+  )
+
+  const changed = prepareSafariLocales({ root })
+  assert.equal(changed.length, 3)
+  assert.deepEqual(
+    JSON.parse(
+      fs.readFileSync(
+        path.join(root, 'safari/Shared (Extension)/Resources/_locales/en/messages.json'),
+        'utf8',
+      ),
+    ),
+    {
+      extensionName: { message: 'Control Panel for Tube', description: 'Name' },
+      untouched: { message: 'Keep me' },
+    },
+  )
+  assert.equal(
+    JSON.parse(
+      fs.readFileSync(
+        path.join(root, 'safari/Shared (Extension)/Resources/_locales/ja/messages.json'),
+        'utf8',
+      ),
+    ).extensionName.message,
+    'コントロールパネル for Tube',
+  )
+  assert.equal(
+    fs.existsSync(path.join(root, 'safari/Shared (Extension)/Resources/_locales/stale')),
+    false,
+  )
+  // Second run is idempotent
+  assert.deepEqual(prepareSafariLocales({ root }), [])
+  // Root _locales stays untouched
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(root, '_locales/en/messages.json'), 'utf8')).extensionName
+      .message,
+    'Control Panel for YouTube',
+  )
+})
+
+test('devSafari and archiveSafari generate Safari locales and reject stale ../../../_locales references', () => {
+  writeFile(path.join(root, '_locales/en/messages.json'), {
+    extensionName: { message: 'Original Name' },
+  })
+  writeFile(path.join(root, 'safari/locales.json'), {
+    extensionName: { en: 'Safari Name' },
+  })
+  const pbxprojPath = path.join(root, 'safari/Renamed Extension.xcodeproj/project.pbxproj')
+  const basePbx = fs.readFileSync(pbxprojPath, 'utf8')
+
+  fs.writeFileSync(pbxprojPath, `${basePbx}path = ../../../_locales;\n`)
+  assert.throws(() => devSafari({ root }), /still references \.\.\/\.\.\/\.\.\/_locales/)
+  assert.throws(() => archiveSafari({ root }, { archivesDir }), /still references/)
+  assert.equal(calls.length, 0)
+
+  fs.writeFileSync(pbxprojPath, `${basePbx}path = _locales;\n`)
+  devSafari({ root })
+  assert.equal(
+    JSON.parse(
+      fs.readFileSync(
+        path.join(root, 'safari/Shared (Extension)/Resources/_locales/en/messages.json'),
+        'utf8',
+      ),
+    ).extensionName.message,
+    'Safari Name',
+  )
 })

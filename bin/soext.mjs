@@ -11,6 +11,7 @@ import {
   loadProject,
   mergeTranslations,
   prepare,
+  prepareSafariLocales,
   publish,
   removeLocaleMessages,
   startOptionsPreview,
@@ -29,6 +30,7 @@ const help = `Usage:
   soext version patch|minor|major|<version> [--dry-run]
   soext locales update [translations.json] [--dry-run] [--root directory]
   soext locales remove <key> [key...] [--dry-run] [--root directory]
+  soext locales safari [--dry-run] [--root directory]
   soext translations merge <updates.json> <dictionary.json> [--dry-run] [--root directory]
 
 Run from the extension root, or select it with --root.
@@ -99,6 +101,8 @@ try {
       files = updateLocaleMessages(JSON.parse(fs.readFileSync(file, 'utf8')), options)
     } else if (command == 'locales' && action == 'remove' && args.length) {
       files = removeLocaleMessages(args, options)
+    } else if (command == 'locales' && action == 'safari' && !args.length) {
+      files = prepareSafariLocales(options)
     } else if (command == 'translations' && action == 'merge' && args.length == 2) {
       const file = path.resolve(options.root, args[0])
       files = mergeTranslations(JSON.parse(fs.readFileSync(file, 'utf8')), args[1], options)

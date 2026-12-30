@@ -12,6 +12,7 @@ import {
   findSafariArchive,
   prepareSafariLocales,
   recordArchiveDistribution,
+  setSafariStatusBar,
   verifySafariArchive,
 } from '../index.mjs'
 import { selectSimulator } from '../safari.mjs'
@@ -539,4 +540,29 @@ test('devSafari and archiveSafari generate Safari locales and reject stale ../..
     ).extensionName.message,
     'Safari Name',
   )
+})
+
+test('setSafariStatusBar overrides or clears status bar on booted simulators', () => {
+  devices = {
+    'com.apple.CoreSimulator.SimRuntime.iOS-26-2': [
+      { name: 'iPhone 17 Pro Max', udid: 'phone', state: 'Booted', isAvailable: true },
+      { name: 'iPad Pro 13-inch', udid: 'ipad', state: 'Booted', isAvailable: true },
+      { name: 'iPhone 13', udid: 'off', state: 'Shutdown', isAvailable: true },
+    ],
+  }
+  assert.equal(setSafariStatusBar().length, 2)
+  let simctl = calls.filter(({ command }) => command == 'xcrun').map(({ args }) => args)
+  assert.ok(
+    simctl.some((args) => args[1] == 'status_bar' && args[2] == 'phone' && args[3] == 'override'),
+  )
+  assert.ok(
+    simctl.some((args) => args[1] == 'status_bar' && args[2] == 'ipad' && args[3] == 'override'),
+  )
+
+  calls = []
+  assert.equal(setSafariStatusBar({ device: 'iPhone 17 Pro Max', clear: true }).length, 1)
+  simctl = calls.filter(({ command }) => command == 'xcrun').map(({ args }) => args)
+  assert.deepEqual(simctl.at(-1), ['simctl', 'status_bar', 'phone', 'clear'])
+
+  assert.throws(() => setSafariStatusBar({ device: 'iPhone 13' }), /is not booted/)
 })

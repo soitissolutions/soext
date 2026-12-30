@@ -65,6 +65,12 @@ soext preview options --port 5012 --host 0.0.0.0
 soext safari
 soext safari ios
 soext safari ios --device "iPhone 17 Pro" # Simulator name or UDID
+soext safari status-bar # Sets clean 9:41 status bar on booted simulators (--clear to reset)
+
+# Previews and renders promo/store screenshots from promo.json
+soext preview promo
+soext promo build
+soext promo build --target iphone --locale en --dry-run
 
 # Use addons-linter to validate extension ZIPs if needed
 npx addons-linter dist/my_extension-1.2.3.mv2.zip

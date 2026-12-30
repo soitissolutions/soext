@@ -626,3 +626,69 @@ export function devSafari({ root }, { platform = 'macos', device } = {}) {
   }
   console.log('Safari development app is ready. Reload the site to use the updated extension.')
 }
+
+/**
+ * Overrides (or clears) the iOS/iPadOS Simulator status bar to Apple's clean 9:41 promo state.
+ * Targets `--device` when supplied, otherwise all currently booted simulators.
+ * @param {{device?: string, clear?: boolean, time?: string}} [options]
+ */
+export function setSafariStatusBar({ device, clear = false, time = '9:41' } = {}) {
+  if (process.platform != 'darwin') {
+    throw new Error('Simulator status bar overrides require macOS and Xcode.')
+  }
+  const devices = JSON.parse(
+    childProcess.execFileSync('xcrun', ['simctl', 'list', 'devices', 'available', '--json'], {
+      encoding: 'utf8',
+    }),
+  ).devices
+
+  let targets
+  if (device) {
+    const simulator = selectSimulator(devices, device)
+    if (simulator.state != 'Booted') {
+      throw new Error(
+        `Simulator "${simulator.name}" is not booted. Launch it first with \`soext safari ios\`.`,
+      )
+    }
+    targets = [simulator]
+  } else {
+    targets = Object.entries(devices)
+      .filter(([runtime]) => runtime.startsWith('com.apple.CoreSimulator.SimRuntime.iOS-'))
+      .flatMap(([, list]) => list.filter((entry) => entry.isAvailable && entry.state == 'Booted'))
+    if (!targets.length) {
+      throw new Error('No booted iOS simulator found. Launch one first with `soext safari ios`.')
+    }
+  }
+
+  for (const simulator of targets) {
+    if (clear) {
+      childProcess.execFileSync('xcrun', ['simctl', 'status_bar', simulator.udid, 'clear'])
+      console.log(`Cleared status bar override on ${simulator.name}`)
+    } else {
+      childProcess.execFileSync('xcrun', [
+        'simctl',
+        'status_bar',
+        simulator.udid,
+        'override',
+        '--time',
+        time,
+        '--dataNetwork',
+        'wifi',
+        '--wifiMode',
+        'active',
+        '--wifiBars',
+        '3',
+        '--cellularMode',
+        'active',
+        '--cellularBars',
+        '4',
+        '--batteryState',
+        'charged',
+        '--batteryLevel',
+        '100',
+      ])
+      console.log(`Set clean ${time} status bar on ${simulator.name}`)
+    }
+  }
+  return targets
+}

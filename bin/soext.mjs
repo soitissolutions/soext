@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util'
 
 import {
   build,
+  buildPromoScreenshots,
   clean,
   createPopup,
   devSafari,
@@ -14,7 +15,9 @@ import {
   prepareSafariLocales,
   publish,
   removeLocaleMessages,
+  setSafariStatusBar,
   startOptionsPreview,
+  startPromoPreview,
   updateLocaleMessages,
   updateVersion,
 } from '../index.mjs'
@@ -22,7 +25,10 @@ import {
 const help = `Usage:
   soext popup [--watch]
   soext preview options [--host 127.0.0.1] [--port 5011]
+  soext preview promo [--config promo.json] [--host 127.0.0.1] [--port 5012]
+  soext promo build [--config promo.json] [--target <id>] [--locale <lang>] [--shot <id>] [--dry-run]
   soext safari [macos|ios] [--device <name or UDID>]
+  soext safari status-bar [--device <name or UDID>] [--time 9:41] [--clear]
   soext prepare --mv 2|3 [--local]
   soext build [--zips | --mv 2|3] [--safari [--platform ios|macos]] [--overwrite] [--dry-run]
   soext publish [--store firefox[,chrome,edge,apple]] [--draft] [--notes RELEASE_NOTES.md] [--credentials path] [--overwrite] [--dry-run]
@@ -60,6 +66,12 @@ try {
       credentials: { type: 'string' },
       host: { type: 'string' },
       port: { type: 'string' },
+      config: { type: 'string' },
+      target: { type: 'string' },
+      locale: { type: 'string' },
+      shot: { type: 'string' },
+      time: { type: 'string' },
+      clear: { type: 'boolean' },
       watch: { type: 'boolean' },
       device: { type: 'string' },
       overwrite: { type: 'boolean' },
@@ -111,6 +123,30 @@ try {
       startOptionsPreview(await loadProject(options.root), {
         host: values.host,
         port: values.port == null ? undefined : Number(values.port),
+      })
+    } else if (command == 'preview' && action == 'promo' && !args.length) {
+      if (options.dryRun) throw new Error('--dry-run is not supported for preview')
+      startPromoPreview({
+        root: options.root,
+        configPath: values.config,
+        host: values.host,
+        port: values.port == null ? undefined : Number(values.port),
+      })
+    } else if (command == 'promo' && action == 'build' && !args.length) {
+      await buildPromoScreenshots({
+        root: options.root,
+        configPath: values.config,
+        target: values.target,
+        locale: values.locale,
+        shot: values.shot,
+        dryRun: options.dryRun,
+      })
+    } else if (command == 'safari' && action == 'status-bar' && !args.length) {
+      if (options.dryRun) throw new Error('--dry-run is not supported for safari')
+      setSafariStatusBar({
+        device: values.device,
+        clear: values.clear,
+        time: values.time,
       })
     } else if (command == 'safari' && positionals.length <= 2) {
       if (options.dryRun) throw new Error('--dry-run is not supported for safari')
